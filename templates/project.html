@@ -1,0 +1,129 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{{ project_name }}</title>
+    <style>
+      :root{
+        --bg:#0b1020;
+        --card:rgba(255,255,255,.06);
+        --line:rgba(255,255,255,.12);
+        --text:rgba(255,255,255,.92);
+        --muted:rgba(255,255,255,.68);
+        --accent:#6ee7ff;
+        --accent2:#a78bfa;
+        --radius:16px;
+      }
+      *{box-sizing:border-box}
+      body{
+        margin:0;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial;
+        background:
+          radial-gradient(900px 500px at 20% 10%, rgba(110,231,255,.18), transparent 60%),
+          radial-gradient(900px 500px at 80% 20%, rgba(167,139,250,.18), transparent 60%),
+          var(--bg);
+        color:var(--text);
+        padding: 24px 16px;
+      }
+      .wrap{max-width:1100px;margin:0 auto}
+      .top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+      h1{margin:0;font-size:30px;letter-spacing:-0.02em}
+      .muted{color:var(--muted)}
+      .btn{
+        padding:10px 12px;
+        border-radius:12px;
+        border:1px solid var(--line);
+        background: rgba(0,0,0,.25);
+        color: var(--text);
+        cursor:pointer;
+        text-decoration:none;
+        display:inline-flex;
+        align-items:center;
+        gap:8px;
+      }
+      .btn.primary{
+        border-color: transparent;
+        background: linear-gradient(90deg, var(--accent), var(--accent2));
+        color:#071020;
+        font-weight: 800;
+      }
+      .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+      @media (max-width: 980px){ .grid{grid-template-columns:1fr} }
+      .card{
+        border:1px solid var(--line);
+        background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04));
+        border-radius: var(--radius);
+        padding: 18px;
+        box-shadow: 0 20px 60px rgba(0,0,0,.35);
+      }
+      .card h2{margin:0 0 10px;font-size:16px;color:var(--text)}
+      .filelist{margin:0;padding-left:18px}
+      .filelist li{margin:6px 0}
+      .filelist a{color:var(--text);text-decoration:none}
+      .filelist a:hover{text-decoration:underline}
+      code{background:rgba(0,0,0,.25);border:1px solid var(--line);padding:2px 6px;border-radius:8px}
+      iframe{width:100%;height:520px;border-radius:14px;border:1px solid var(--line);background: rgba(0,0,0,.25)}
+      .note{font-size:12px;color:var(--muted)}
+      .readme :is(h1,h2,h3){margin-top:16px}
+      .readme a{color:var(--accent)}
+      .pill{display:inline-block;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background: rgba(0,0,0,.25);color:var(--muted);font-size:12px}
+    </style>
+  </head>
+
+  <body>
+    <div class="wrap">
+      <div class="top">
+        <div>
+          <h1>{{ project_name }}</h1>
+          <div class="muted">Saved under <code>generated_projects/{{ project_name }}/</code></div>
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a class="btn" href="/">Generate another</a>
+          {% if is_web %}
+            <a class="btn primary" href="/project/{{ project_name }}/run" target="_blank">Open Web Project</a>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h2>README</h2>
+          {% if readme_html %}
+            <div class="readme">{{ readme_html | safe }}</div>
+          {% else %}
+            <div class="note">No README.md found (your generator usually requires it).</div>
+          {% endif %}
+        </div>
+
+        <div class="card">
+          <h2>Files</h2>
+          <div class="note" style="margin-bottom:10px">
+            Click a file to view it. Preferred start: <span class="pill">{{ preferred_file or "—" }}</span>
+          </div>
+          <ul class="filelist">
+            {% for f in files %}
+              <li>
+                <a href="/project/{{ project_name }}/file/{{ f }}">{{ f }}</a>
+                {% if preferred_file and f == preferred_file %}
+                  <span class="note"> ← start here</span>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+
+      {% if is_web %}
+        <div class="card" style="margin-top:16px">
+          <h2>Preview</h2>
+          <div class="note" style="margin-bottom:10px">
+            Some projects (especially module-based / three.js) may require opening in a new tab due to module loading.
+          </div>
+          <iframe src="/project/{{ project_name }}/run"></iframe>
+        </div>
+      {% endif %}
+    </div>
+  </body>
+</html>

@@ -1,0 +1,264 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Generating…</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      background:#0b1020;
+      color: rgba(255,255,255,.92);
+      display:flex;
+      min-height:100vh;
+      align-items:center;
+      justify-content:center;
+      padding: 16px;
+    }
+    .wrap{max-width: 980px; width:100%;}
+    .top{
+      display:flex;
+      align-items:flex-end;
+      justify-content:space-between;
+      gap:12px;
+      flex-wrap:wrap;
+      margin-bottom: 12px;
+    }
+    .card{
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.06);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.35);
+    }
+    .muted{color: rgba(255,255,255,.65)}
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+    .pill{padding:6px 10px; border-radius:999px; border:1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.25); font-size:12px;}
+    canvas{width:100%; height:520px; border-radius: 16px; border:1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.25); display:block;}
+    .btn{
+      padding:10px 12px;
+      border-radius: 12px;
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(0,0,0,.25);
+      color: rgba(255,255,255,.92);
+      cursor:pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1 style="margin:0">Generating your project…</h1>
+        <div class="muted">Play while we build it. (WASD / Arrow keys)</div>
+      </div>
+      <div class="row">
+        <div class="pill" id="statusPill">Status: queued</div>
+        <button class="btn" id="restartBtn">Restart Game</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <canvas id="game" width="980" height="520"></canvas>
+      <div class="muted" style="margin-top:10px" id="hint">
+        Tip: survive as long as you can — project will open automatically when ready.
+      </div>
+      <div class="muted" style="margin-top:6px; display:none" id="errBox"></div>
+    </div>
+  </div>
+
+<script>
+  const JOB_ID = "{{ job_id }}";
+
+  // -----------------------------
+  // Status polling
+  // -----------------------------
+  const statusPill = document.getElementById("statusPill");
+  const errBox = document.getElementById("errBox");
+
+  async function poll() {
+    try {
+      const res = await fetch(`/status/${JOB_ID}`);
+      const data = await res.json();
+
+      statusPill.textContent = `Status: ${data.status}`;
+
+      if (data.status === "done" && data.project) {
+        window.location.href = `/project/${data.project}`;
+        return;
+      }
+
+      if (data.status === "error") {
+        errBox.style.display = "block";
+        errBox.textContent = `Generation failed: ${data.error || "unknown error"}`;
+        return; // stop polling
+      }
+
+      setTimeout(poll, 800);
+    } catch (e) {
+      statusPill.textContent = "Status: (polling error)";
+      setTimeout(poll, 1200);
+    }
+  }
+  poll();
+
+  // -----------------------------
+  // Mini game: "Dodge"
+  // -----------------------------
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  const state = {
+    running: true,
+    t: 0,
+    score: 0,
+    best: 0,
+    player: { x: 490, y: 420, r: 12, vx: 0, vy: 0 },
+    keys: {},
+    blocks: [],
+    spawnCooldown: 0,
+  };
+
+  function resetGame() {
+    state.running = true;
+    state.t = 0;
+    state.score = 0;
+    state.player.x = canvas.width / 2;
+    state.player.y = canvas.height - 80;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.blocks = [];
+    state.spawnCooldown = 0;
+  }
+
+  document.getElementById("restartBtn").addEventListener("click", resetGame);
+
+  window.addEventListener("keydown", (e) => {
+    state.keys[e.key.toLowerCase()] = true;
+    // prevent arrow keys scrolling
+    if (["arrowup","arrowdown","arrowleft","arrowright"," "].includes(e.key.toLowerCase())) e.preventDefault();
+  }, { passive: false });
+
+  window.addEventListener("keyup", (e) => {
+    state.keys[e.key.toLowerCase()] = false;
+  });
+
+  function rand(min, max){ return Math.random() * (max - min) + min; }
+
+  function spawnBlock() {
+    const w = rand(28, 68);
+    const x = rand(0, canvas.width - w);
+    const speed = rand(2.2, 4.4) + Math.min(2.2, state.t / 600);
+    state.blocks.push({ x, y: -w, w, h: w, vy: speed });
+  }
+
+  function circleRectCollision(cx, cy, r, rx, ry, rw, rh) {
+    const closestX = Math.max(rx, Math.min(cx, rx + rw));
+    const closestY = Math.max(ry, Math.min(cy, ry + rh));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return (dx*dx + dy*dy) <= (r*r);
+  }
+
+  function update() {
+    state.t += 1;
+
+    // movement
+    const accel = 0.55;
+    const maxV = 6.2;
+    const friction = 0.86;
+
+    const left = state.keys["a"] || state.keys["arrowleft"];
+    const right = state.keys["d"] || state.keys["arrowright"];
+    const up = state.keys["w"] || state.keys["arrowup"];
+    const down = state.keys["s"] || state.keys["arrowdown"];
+
+    if (left) state.player.vx -= accel;
+    if (right) state.player.vx += accel;
+    if (up) state.player.vy -= accel;
+    if (down) state.player.vy += accel;
+
+    state.player.vx *= friction;
+    state.player.vy *= friction;
+
+    state.player.vx = Math.max(-maxV, Math.min(maxV, state.player.vx));
+    state.player.vy = Math.max(-maxV, Math.min(maxV, state.player.vy));
+
+    state.player.x += state.player.vx;
+    state.player.y += state.player.vy;
+
+    // bounds
+    state.player.x = Math.max(state.player.r, Math.min(canvas.width - state.player.r, state.player.x));
+    state.player.y = Math.max(state.player.r, Math.min(canvas.height - state.player.r, state.player.y));
+
+    // spawn blocks
+    state.spawnCooldown -= 1;
+    if (state.spawnCooldown <= 0) {
+      spawnBlock();
+      state.spawnCooldown = Math.max(12, 38 - Math.floor(state.t / 120));
+    }
+
+    // update blocks
+    for (const b of state.blocks) b.y += b.vy;
+    state.blocks = state.blocks.filter(b => b.y < canvas.height + 120);
+
+    // collision
+    for (const b of state.blocks) {
+      if (circleRectCollision(state.player.x, state.player.y, state.player.r, b.x, b.y, b.w, b.h)) {
+        state.running = false;
+        state.best = Math.max(state.best, state.score);
+      }
+    }
+
+    if (state.running) state.score += 1;
+  }
+
+  function draw() {
+    // background
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // soft grid
+    ctx.globalAlpha = 0.25;
+    for (let x = 0; x < canvas.width; x += 42) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += 42) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // blocks
+    for (const b of state.blocks) {
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+    }
+
+    // player
+    ctx.beginPath();
+    ctx.arc(state.player.x, state.player.y, state.player.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // HUD
+    ctx.fillText(`Score: ${state.score}`, 18, 28);
+    ctx.fillText(`Best: ${state.best}`, 18, 48);
+
+    if (!state.running) {
+      ctx.fillText("Game Over — click Restart Game", canvas.width/2 - 120, canvas.height/2);
+    }
+  }
+
+  function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+  loop();
+</script>
+</body>
+</html>

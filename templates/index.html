@@ -1,0 +1,145 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AI Random Project Generator</title>
+    <style>
+      :root{
+        --bg:#0b1020;
+        --card:rgba(255,255,255,.06);
+        --line:rgba(255,255,255,.12);
+        --text:rgba(255,255,255,.92);
+        --muted:rgba(255,255,255,.68);
+        --accent:#6ee7ff;
+        --accent2:#a78bfa;
+        --radius:16px;
+      }
+      *{box-sizing:border-box}
+      body{
+        margin:0;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial;
+        background:
+          radial-gradient(900px 500px at 20% 10%, rgba(110,231,255,.18), transparent 60%),
+          radial-gradient(900px 500px at 80% 20%, rgba(167,139,250,.18), transparent 60%),
+          var(--bg);
+        color:var(--text);
+        padding: 24px 16px;
+      }
+      .wrap{max-width:980px;margin:0 auto}
+      .top{display:flex;gap:12px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+      h1{margin:0;font-size:40px;letter-spacing:-0.02em}
+      .muted{color:var(--muted)}
+      .card{
+        margin-top:16px;
+        border:1px solid var(--line);
+        background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04));
+        border-radius: var(--radius);
+        padding: 18px;
+        box-shadow: 0 20px 60px rgba(0,0,0,.35);
+      }
+      .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+      @media (max-width: 820px){ .row{grid-template-columns:1fr} }
+      label{display:block;margin-bottom:8px;color:var(--muted);font-size:13px}
+      input, select{
+        width:100%;
+        padding:12px 12px;
+        border-radius:12px;
+        border:1px solid var(--line);
+        background: rgba(0,0,0,.25);
+        color: var(--text);
+        outline:none;
+      }
+      .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;align-items:center}
+      .btn{
+        padding:11px 14px;
+        border-radius:12px;
+        border:1px solid var(--line);
+        background: rgba(0,0,0,.25);
+        color: var(--text);
+        cursor:pointer;
+        text-decoration:none;
+        display:inline-flex;
+        align-items:center;
+        gap:10px;
+      }
+      .btn.primary{
+        border-color: transparent;
+        background: linear-gradient(90deg, var(--accent), var(--accent2));
+        color:#071020;
+        font-weight: 800;
+      }
+      .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+      .chip{
+        padding:7px 10px;
+        border-radius:999px;
+        border:1px solid var(--line);
+        background: rgba(0,0,0,.25);
+        color: var(--muted);
+        cursor:pointer;
+        font-size: 12px;
+      }
+      code{background:rgba(0,0,0,.25);border:1px solid var(--line);padding:2px 6px;border-radius:8px}
+      .footer{margin-top:14px;color:var(--muted);font-size:12px}
+    </style>
+  </head>
+
+  <body>
+    <div class="wrap">
+      <div class="top">
+        <div>
+          <h1>AI Random Project Generator</h1>
+          <div class="muted">Model: <b>{{ model }}</b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <div>
+            <label for="seed">Theme hint (optional)</label>
+            <input id="seed" placeholder="e.g., cyberpunk, cozy, horror, retro arcade, space pirates..." />
+            <div class="chips">
+              <button class="chip" type="button" data-seed="cozy">cozy</button>
+              <button class="chip" type="button" data-seed="cyberpunk">cyberpunk</button>
+              <button class="chip" type="button" data-seed="retro arcade">retro arcade</button>
+              <button class="chip" type="button" data-seed="space">space</button>
+              <button class="chip" type="button" data-seed="weird">weird</button>
+            </div>
+          </div>
+
+          <div>
+            <label for="quality">Quality</label>
+            <select id="quality">
+              <option value="small">Small (fast)</option>
+              <option value="standard" selected>Standard</option>
+              <option value="high">High (bigger / slower)</option>
+            </select>
+
+            <div style="height:12px"></div>
+
+            <label for="stack">Stack</label>
+            <select id="stack">
+              <option value="random" selected>Random</option>
+              <option value="web">Web (HTML/CSS/JS)</option>
+              <option value="threejs">Three.js (3D web)</option>
+              <option value="python">Python</option>
+              <option value="api">API (server)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="generateBtn" class="btn primary" type="button">Generate</button>
+          <span class="muted">You’ll get a mini-game while it generates, then auto-redirect.</span>
+        </div>
+
+        <div class="footer">
+          Tip: three.js projects typically need a local server. The generated README should include run steps.
+          Your generator route is <code>/generate</code>. :contentReference[oaicite:2]{index=2}
+        </div>
+      </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+  </body>
+</html>
