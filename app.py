@@ -3,6 +3,7 @@ import re
 import json
 import time
 import threading
+import shutil
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -75,6 +76,36 @@ ALLOWED_TEXT_EXT = {
     ".md", ".txt", ".py", ".js", ".ts", ".html", ".css", ".json", ".yml", ".yaml",
     ".gitignore", ".env.example", ".toml", ".ini", ".sh"
 }
+
+KEEP_SENTINEL = "._keep"
+
+
+def _project_dir(project_name: str) -> Path:
+    return GENERATED_DIR / project_name
+
+
+def _is_kept(project_dir: Path) -> bool:
+    return (project_dir / KEEP_SENTINEL).exists()
+
+
+def _set_kept(project_dir: Path, kept: bool) -> None:
+    sentinel = project_dir / KEEP_SENTINEL
+    if kept:
+        sentinel.write_text("keep", encoding="utf-8")
+    else:
+        if sentinel.exists():
+            sentinel.unlink(missing_ok=True)
+
+
+def _delete_project_dir(project_dir: Path) -> None:
+    # Safety: ensure it's inside GENERATED_DIR
+    project_dir = project_dir.resolve()
+    gen_dir = GENERATED_DIR.resolve()
+    if gen_dir not in project_dir.parents:
+        raise ValueError("Refusing to delete outside generated_projects.")
+    if project_dir.exists() and project_dir.is_dir():
+        shutil.rmtree(project_dir)
+
 
 
 def _safe_slug(name: str) -> str:
@@ -484,17 +515,17 @@ def _run_generation_job(job_id: str, seed: str, quality: str, stack: str):
 def index():
     return render_template("index.html", model=MODEL)
 
-
 @app.get("/generate")
 def generate():
     seed = request.args.get("seed", "")
     quality = (request.args.get("quality", DEFAULT_QUALITY) or DEFAULT_QUALITY).lower()
     stack = (request.args.get("stack", "random") or "random").lower()
 
+    keep = (request.args.get("keep", "0") or "0").strip() in ("1", "true", "yes", "on")
+
     if quality not in QUALITY_PRESETS:
         quality = DEFAULT_QUALITY
 
-    # allow only known stacks (prevents prompt injection via stack param)
     allowed_stacks = {"random", "web", "threejs", "python", "api"}
     if stack not in allowed_stacks:
         stack = "random"
@@ -503,7 +534,18 @@ def generate():
     with JOBS_LOCK:
         JOBS[job_id] = {"status": "queued", "project": None, "error": None}
 
-    t = threading.Thread(target=_run_generation_job, args=(job_id, seed, quality, stack), daemon=True)
+    def run_job():
+        _run_generation_job(job_id, seed, quality, stack)
+        # If generation succeeded, apply initial keep choice
+        with JOBS_LOCK:
+            proj = JOBS.get(job_id, {}).get("project")
+            status_ = JOBS.get(job_id, {}).get("status")
+        if status_ == "done" and proj:
+            pdir = _project_dir(proj)
+            if pdir.exists():
+                _set_kept(pdir, keep)
+
+    t = threading.Thread(target=run_job, daemon=True)
     t.start()
 
     return redirect(url_for("generating", job_id=job_id))
@@ -534,6 +576,7 @@ def status(job_id):
 @app.get("/project/<project_name>")
 def project_view(project_name):
     project_dir = GENERATED_DIR / project_name
+    kept = _is_kept(project_dir)
     if not project_dir.exists():
         abort(404)
 
@@ -561,8 +604,8 @@ def project_view(project_name):
         readme_html=readme_html,
         is_web=is_web,
         preferred_file=preferred,
+        kept=kept,
     )
-
 
 @app.get("/project/<project_name>/file/<path:relpath>")
 def view_file(project_name, relpath):
@@ -618,6 +661,31 @@ def project_assets(project_name, relpath):
         abort(404)
     return send_from_directory(project_dir, relpath)
 
+@app.post("/project/<project_name>/keep")
+def set_keep(project_name):
+    project_dir = _project_dir(project_name)
+    if not project_dir.exists():
+        abort(404)
+
+    data = request.get_json(silent=True) or {}
+    kept = bool(data.get("kept", False))
+
+    _set_kept(project_dir, kept)
+    return {"ok": True, "kept": kept}
+
+
+@app.post("/project/<project_name>/delete")
+def delete_project(project_name):
+    project_dir = _project_dir(project_name)
+    if not project_dir.exists():
+        return {"ok": True, "deleted": False}
+
+    # Only allow delete if not kept (prevents accidents)
+    if _is_kept(project_dir):
+        return {"ok": False, "error": "Project is marked kept; unkeep it first."}, 409
+
+    _delete_project_dir(project_dir)
+    return {"ok": True, "deleted": True}
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)

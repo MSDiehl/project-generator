@@ -68,6 +68,26 @@
       .readme :is(h1,h2,h3){margin-top:16px}
       .readme a{color:var(--accent)}
       .pill{display:inline-block;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background: rgba(0,0,0,.25);color:var(--muted);font-size:12px}
+
+      /* NEW */
+      .actions{
+        display:flex;
+        gap:10px;
+        flex-wrap:wrap;
+        align-items:center;
+        justify-content:flex-end;
+      }
+      .keep{
+        display:inline-flex;
+        align-items:center;
+        gap:8px;
+        padding:8px 10px;
+        border-radius:999px;
+        border:1px solid var(--line);
+        background: rgba(0,0,0,.25);
+      }
+      .keep input{width:auto}
+      .keep label{cursor:pointer;color:var(--muted);font-size:13px}
     </style>
   </head>
 
@@ -79,10 +99,16 @@
           <div class="muted">Saved under <code>generated_projects/{{ project_name }}/</code></div>
         </div>
 
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <a class="btn" href="/">Generate another</a>
+        <!-- UPDATED: keep checkbox only exists here (after generation) -->
+        <div class="actions">
+          <div class="keep">
+            <input id="keepToggle" type="checkbox" {% if kept %}checked{% endif %} />
+            <label for="keepToggle">Keep this project</label>
+          </div>
+
+          <a class="btn" id="genAnother" href="/">Generate another</a>
           {% if is_web %}
-            <a class="btn primary" href="/project/{{ project_name }}/run" target="_blank">Open Web Project</a>
+            <a class="btn primary" href="/project/{{ project_name }}/run/" target="_blank">Open Web Project</a>
           {% endif %}
         </div>
       </div>
@@ -121,9 +147,56 @@
           <div class="note" style="margin-bottom:10px">
             Some projects (especially module-based / three.js) may require opening in a new tab due to module loading.
           </div>
-          <iframe src="/project/{{ project_name }}/run"></iframe>
+          <iframe src="/project/{{ project_name }}/run/"></iframe>
         </div>
       {% endif %}
     </div>
+
+    <!-- NEW: keep + auto-delete logic -->
+    <script>
+      const PROJECT = "{{ project_name }}";
+      const keepToggle = document.getElementById("keepToggle");
+      const genAnother = document.getElementById("genAnother");
+
+      async function setKept(kept) {
+        await fetch(`/project/${PROJECT}/keep`, {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ kept })
+        });
+      }
+
+      async function deleteIfNotKept() {
+        if (keepToggle.checked) return;
+        try {
+          await fetch(`/project/${PROJECT}/delete`, { method: "POST" });
+        } catch (e) {}
+      }
+
+      keepToggle.addEventListener("change", () => {
+        setKept(keepToggle.checked).catch(() => {});
+      });
+
+      // Reliable cleanup when clicking "Generate another"
+      genAnother.addEventListener("click", async (e) => {
+        if (keepToggle.checked) return;
+        e.preventDefault();
+        await deleteIfNotKept();
+        window.location.href = "/";
+      });
+
+      // Best-effort cleanup on tab close / navigation away
+      function beaconDelete() {
+        if (keepToggle.checked) return;
+        const url = `/project/${PROJECT}/delete`;
+        try {
+          const blob = new Blob(["x"], { type: "text/plain" });
+          navigator.sendBeacon(url, blob);
+        } catch (e) {}
+      }
+
+      window.addEventListener("pagehide", beaconDelete);
+      window.addEventListener("beforeunload", beaconDelete);
+    </script>
   </body>
 </html>

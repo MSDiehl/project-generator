@@ -16,9 +16,9 @@
     const seed = $("seed")?.value ?? "";
     const quality = $("quality")?.value ?? "standard";
     const stack = $("stack")?.value ?? "random";
+    const keep = $("keepProject")?.checked ? "1" : "0";
 
-    // /generate already exists in your Flask app :contentReference[oaicite:1]{index=1}
-    const query = buildQuery({ seed, quality, stack });
+    const query = buildQuery({ seed, quality, stack, keep });
     window.location.href = `/generate?${query}`;
   }
 
@@ -48,3 +48,5 @@
     });
   });
 })();
+
+
